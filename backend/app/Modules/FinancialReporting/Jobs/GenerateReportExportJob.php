@@ -15,6 +15,9 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Spatie\LaravelPdf\Enums\Format;
+use Spatie\LaravelPdf\Enums\Orientation;
+use Spatie\LaravelPdf\Facades\Pdf;
 use Throwable;
 
 class GenerateReportExportJob implements ShouldQueue
@@ -47,12 +50,12 @@ class GenerateReportExportJob implements ShouldQueue
 
             $extension = match ($export->format) {
                 'excel' => 'xls',
-                'pdf' => 'html',
+                'pdf' => 'pdf',
                 default => 'csv',
             };
 
             $content = match ($export->format) {
-                'pdf' => $this->renderHtml($export->report_type, $rows),
+                'pdf' => $this->renderPdf($export->report_type, $report, $rows),
                 default => $this->renderCsv($rows),
             };
 
@@ -110,24 +113,22 @@ class GenerateReportExportJob implements ShouldQueue
     }
 
     /**
+     * @param  array<string, mixed>  $report
      * @param  list<array<string, mixed>>  $rows
      */
-    private function renderHtml(string $type, array $rows): string
+    private function renderPdf(string $type, array $report, array $rows): string
     {
-        $title = e(strtoupper($type).' REPORT');
-        $headers = $rows !== [] ? array_keys($rows[0]) : [];
-        $headHtml = implode('', array_map(static fn (string $h): string => '<th>'.e($h).'</th>', $headers));
-        $bodyHtml = '';
+        $columnCount = $rows !== [] ? count($rows[0]) : 0;
 
-        foreach ($rows as $row) {
-            $cells = implode('', array_map(
-                static fn ($v): string => '<td>'.e(is_scalar($v) ? (string) $v : '').'</td>',
-                $row,
-            ));
-            $bodyHtml .= "<tr>{$cells}</tr>";
-        }
-
-        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>{$title}</title></head>"
-            ."<body><h1>{$title}</h1><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr>{$headHtml}</tr></thead><tbody>{$bodyHtml}</tbody></table></body></html>";
+        return Pdf::view('financial-reporting::exports.report-pdf', [
+            'reportType' => $type,
+            'report' => $report,
+            'rows' => $rows,
+            'generatedAt' => now()->toDateTimeString(),
+        ])
+            ->format(Format::A4)
+            ->orientation($columnCount > 5 ? Orientation::Landscape : Orientation::Portrait)
+            ->margins(12, 12, 12, 12)
+            ->generatePdfContent();
     }
 }

@@ -79,3 +79,47 @@ export async function apiFetch<T>(
 
   return payload as ApiResponse<T>;
 }
+
+export async function apiDownload(path: string, fallbackFilename: string): Promise<void> {
+  const { token, activeStoreId } = useAuthStore.getState();
+
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (activeStoreId !== null) {
+    headers.set("X-Store-Id", String(activeStoreId));
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: "GET",
+    headers,
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new ApiError(
+      payload?.message ?? `Download failed with status ${response.status}`,
+      response.status,
+      payload?.error_code ?? "HTTP_ERROR",
+      payload?.errors
+    );
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const asciiMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = utf8Match?.[1]
+    ? decodeURIComponent(utf8Match[1])
+    : (asciiMatch?.[1] ?? fallbackFilename);
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

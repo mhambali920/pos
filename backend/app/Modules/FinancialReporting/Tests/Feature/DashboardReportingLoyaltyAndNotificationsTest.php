@@ -234,4 +234,52 @@ class DashboardReportingLoyaltyAndNotificationsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.unread_count', 0);
     }
+
+    public function test_async_pdf_export_generates_and_downloads_binary_pdf_using_spatie_laravel_pdf(): void
+    {
+        Storage::fake('local');
+        $headers = ['X-Store-Id' => (string) $this->store->id];
+
+        $exportRes = $this->actingAs($this->owner, 'sanctum')
+            ->withHeaders($headers)
+            ->postJson('/api/v1/reports/inventory/export', [
+                'format' => 'pdf',
+            ])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.format', 'pdf');
+
+        $exportId = (int) $exportRes->json('data.id');
+        $filePath = (string) $exportRes->json('data.file_path');
+
+        $this->assertStringEndsWith('.pdf', $filePath);
+        Storage::disk('local')->assertExists($filePath);
+
+        $pdfBytes = Storage::disk('local')->get($filePath);
+        $this->assertNotNull($pdfBytes);
+        $this->assertStringStartsWith('%PDF-', $pdfBytes);
+
+        $downloadRes = $this->actingAs($this->owner, 'sanctum')
+            ->withHeaders($headers)
+            ->get("/api/v1/reports/exports/{$exportId}/download")
+            ->assertOk();
+
+        $this->assertSame('application/pdf', $downloadRes->headers->get('content-type'));
+        $this->assertStringContainsString('.pdf', (string) $downloadRes->headers->get('content-disposition'));
+
+        // Empty-rows period also generates valid binary PDF without errors
+        $emptyRes = $this->actingAs($this->owner, 'sanctum')
+            ->withHeaders($headers)
+            ->postJson('/api/v1/reports/purchasing/export', [
+                'format' => 'pdf',
+                'date_from' => '2020-01-01',
+                'date_to' => '2020-01-31',
+            ])
+            ->assertStatus(202)
+            ->assertJsonPath('data.status', 'completed');
+
+        $emptyPath = (string) $emptyRes->json('data.file_path');
+        $this->assertStringEndsWith('.pdf', $emptyPath);
+        $this->assertStringStartsWith('%PDF-', (string) Storage::disk('local')->get($emptyPath));
+    }
 }

@@ -36,7 +36,7 @@ import {
   useToast,
 } from "@eta-ui/react";
 import { IsoDatePicker } from "@/components/shared/iso-date-picker";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiDownload, apiFetch, ApiError } from "@/lib/api";
 import type { PromotionItem, ReportExportItem, ReportPayload } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 
@@ -78,10 +78,34 @@ export default function ReportsPage() {
     enabled: activeTab === "promotions",
   });
 
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  const getFallbackFilename = (exp: ReportExportItem) => {
+    const ext = exp.format === "excel" ? "xls" : exp.format === "pdf" ? "pdf" : "csv";
+    return `${exp.report_type}-report-${exp.id}.${ext}`;
+  };
+
+  const handleDownloadExport = async (exp: ReportExportItem) => {
+    setDownloadingId(exp.id);
+    try {
+      await apiDownload(`/reports/exports/${exp.id}/download`, getFallbackFilename(exp));
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to download export.");
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const exportsQuery = useQuery({
     queryKey: ["report-exports"],
     queryFn: () => apiFetch<ReportExportItem[]>("/reports/exports"),
     enabled: activeTab === "exports",
+    refetchInterval: (query) => {
+      const items = query.state.data?.data ?? [];
+      return items.some((item) => item.status === "queued" || item.status === "processing")
+        ? 3000
+        : false;
+    },
   });
 
   const exportMutation = useMutation({
@@ -95,9 +119,18 @@ export default function ReportsPage() {
         },
       }),
     onSuccess: (res) => {
-      toast.success(`Export (${res.data.format.toUpperCase()}) ${res.data.status}.`);
       void queryClient.invalidateQueries({ queryKey: ["report-exports"] });
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+
+      if (res.data.status === "completed") {
+        toast.success(`Export (${res.data.format.toUpperCase()}) ready. Downloading...`);
+        void handleDownloadExport(res.data);
+      } else {
+        toast.info(
+          `Export (${res.data.format.toUpperCase()}) queued. Download from the Async Exports tab once completed.`
+        );
+        setActiveTab("exports");
+      }
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Export failed."),
   });
@@ -387,6 +420,7 @@ export default function ReportsPage() {
                 <TableHead>Format</TableHead>
                 <TableHead>Requested At</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead align="right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -404,10 +438,28 @@ export default function ReportsPage() {
                   <TableCell>
                     <Badge
                       variant="soft"
-                      color={exp.status === "completed" ? "success" : "warning"}
+                      color={
+                        exp.status === "completed"
+                          ? "success"
+                          : exp.status === "failed"
+                            ? "danger"
+                            : "warning"
+                      }
                     >
                       {exp.status}
                     </Badge>
+                  </TableCell>
+                  <TableCell align="right">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      leftIcon={<Download className="h-3.5 w-3.5" />}
+                      isLoading={downloadingId === exp.id}
+                      disabled={exp.status !== "completed" || downloadingId === exp.id}
+                      onClick={() => void handleDownloadExport(exp)}
+                    >
+                      Download
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}

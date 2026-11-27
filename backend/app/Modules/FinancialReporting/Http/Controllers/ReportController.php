@@ -126,6 +126,10 @@ class ReportController extends Controller
             return ApiResponse::error('Export file not ready or not found.', 'NOT_FOUND', 404);
         }
 
-        return Storage::disk('local')->download($export->file_path);
+        $headers = $export->format === 'pdf'
+            ? ['Content-Type' => 'application/pdf']
+            : [];
+
+        return Storage::disk('local')->download($export->file_path, basename($export->file_path), $headers);
     }
 }

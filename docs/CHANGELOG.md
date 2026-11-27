@@ -3,9 +3,9 @@
 | Metadata | Value |
 | :--- | :--- |
 | **Document ID** | `DOC-011` |
-| **Version** | `1.1.0` |
+| **Version** | `1.2.0` |
 | **Status** | `Release Ready` |
-| **Last Updated** | `2026-11-26` |
+| **Last Updated** | `2026-11-27` |
 | **Author** | Engineering Team (AI Agent) |
 
 All notable changes to this project will be documented in this file following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
@@ -71,6 +71,10 @@ All notable changes to this project will be documented in this file following [K
   - Installed `@eta-ui/react@^0.5.0` and configured Tailwind CSS v4 Cascade Layers (`@eta-ui/react/styles.layer.css`), `--color-eta-*` tokens, SSR `<ThemeScript />`, `ThemeProvider`, `ToastProvider`, `TooltipProvider`, and `IsoDatePicker`.
   - Migrated 100% of Auth (`/login`), Backoffice Shell (`DashboardShell`, `SidebarNav`, `Topbar`), Analytics Dashboard (`/` with `StatGroup` & `BarChart`), all 14 dashboard modules, `ProductForm`, and Fullscreen POS Terminal (`/pos` + modular `pos-customer-drawer`, `pos-held-drawer`, `pos-receipt-dialog`) to `@eta-ui/react`.
   - Removed all 27 legacy UI files (`src/components/ui/*`, `src/hooks/use-mobile.ts`, `components.json`) and uninstalled 10 unused UI dependencies (`@base-ui/react`, `class-variance-authority`, `cn`, `date-fns`, `next-themes`, `react-day-picker`, `recharts`, `shadcn`, `sonner`, `tw-animate-css`).
+- **2026-11-27 (Real PDF Report Exports via `spatie/laravel-pdf`)**:
+  - Installed `spatie/laravel-pdf` (`^2.14`) and `dompdf/dompdf` (`^3.1`), published `backend/config/laravel-pdf.php` with default `dompdf` driver (`LARAVEL_PDF_DRIVER=dompdf`), and updated `backend/.env.example`.
+  - Added Blade report PDF template (`financial-reporting::exports.report-pdf`), registered module views in `FinancialReportingServiceProvider`, updated `GenerateReportExportJob` to generate true `.pdf` files via `Pdf::view(...)`, and ensured `ReportController::download()` sends `Content-Type: application/pdf`.
+  - Fixed `/reports` export downloads (`apiDownload` + `getFallbackFilename` in `frontend/src/app/(dashboard)/reports/page.tsx`) so completed reports download cleanly as `.pdf`, `.xls`, or `.csv`.
 
 ---
 
@@ -92,3 +96,4 @@ All notable changes to this project will be documented in this file following [K
 | `1.0.0` | `2026-11-20` | Phase 8 | AI Agent | Recorded Phase 8 — Quality & Production Readiness completion (security headers, rate limiters, OpenAPI 3.1 test, deployment & backup runbook). |
 | `1.0.1` | `2026-11-20` | Phase 8 | AI Agent | Logged official `shadcn/ui` CLI migration (including `Sidebar` & `DatePicker`) and complete frontend CRUD forms across all backoffice pages. |
 | `1.1.0` | `2026-11-26` | UI Redesign | AI Frontend Architect | Logged full Dashboard & POS UI redesign to `@eta-ui/react@0.5.0` and removal of all unused legacy UI dependencies. |
+| `1.2.0` | `2026-11-27` | Post-Release Enhancement | AI Agent | Logged native binary `.pdf` report generation via `spatie/laravel-pdf` + `dompdf/dompdf` and `/reports` download fix. |
