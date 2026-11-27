@@ -1,35 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShieldCheck } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import {
   Badge,
   Button,
-  Card,
-  CardBody,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Checkbox,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  EmptyState,
+  Heading,
+  Input,
   Skeleton,
-  useToast,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Text,
 } from "@eta-ui/react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
+import { groupPermissionsByModule } from "@/lib/permissions";
 import type { RoleItem } from "@/lib/types";
 
 export default function RolesPage() {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
-  const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
 
   const rolesQuery = useQuery({
     queryKey: ["roles"],
@@ -41,130 +36,152 @@ export default function RolesPage() {
     queryFn: () => apiFetch<string[]>("/permissions"),
   });
 
-  const syncMutation = useMutation({
-    mutationFn: () => {
-      if (!editingRole) throw new Error("No role selected.");
-      return apiFetch(`/roles/${editingRole.id}/permissions`, {
-        method: "PUT",
-        body: { permissions: selectedPerms },
-      });
-    },
-    onSuccess: () => {
-      toast.success("Role permissions updated.");
-      setEditingRole(null);
-      void queryClient.invalidateQueries({ queryKey: ["roles"] });
-    },
-    onError: (err) => toast.error(err instanceof ApiError ? err.message : "Update failed."),
-  });
-
-  const openEditor = (role: RoleItem) => {
-    setEditingRole(role);
-    setSelectedPerms(role.permissions);
-  };
-
-  const togglePerm = (perm: string) => {
-    setSelectedPerms((prev) =>
-      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm]
-    );
-  };
-
-  const roles = rolesQuery.data?.data ?? [];
+  const roles = useMemo(() => rolesQuery.data?.data ?? [], [rolesQuery.data]);
   const allPermissions = permissionsQuery.data?.data ?? [];
+
+  const filteredRoles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return roles;
+
+    return roles.filter(
+      (role) =>
+        role.name.toLowerCase().includes(q) ||
+        role.permissions.some((p) => p.toLowerCase().includes(q))
+    );
+  }, [roles, search]);
+
+  const totalAvailable = allPermissions.length;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-eta-heading">
-          Roles &amp; Permissions
-        </h1>
-        <p className="text-sm text-eta-muted">
-          Manage enterprise roles and synchronize granular module permissions.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <Heading as="h1" size="xl" weight="semibold">
+            Roles &amp; Permissions
+          </Heading>
+          <Text size="sm" variant="muted" className="mt-0.5">
+            Manage enterprise roles and synchronize granular module permissions.
+          </Text>
+        </div>
+
+        <Input
+          size="sm"
+          placeholder="Search role or permission..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          leftAdornment={<Search className="h-4 w-4" />}
+          wrapperClassName="w-full sm:w-64"
+        />
       </div>
 
       {rolesQuery.isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton variant="rounded" height={144} />
-          <Skeleton variant="rounded" height={144} />
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {roles.map((role) => (
-            <Card key={role.id}>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <CardTitle>{role.name}</CardTitle>
-                    <CardDescription className="mt-1">
-                      {role.permissions.length} permissions • Guard: {role.guard_name}
-                    </CardDescription>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={() => openEditor(role)}>
-                    <ShieldCheck className="h-3.5 w-3.5" /> Edit Permissions
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardBody>
-                <div className="flex flex-wrap gap-1.5">
-                  {role.permissions.slice(0, 12).map((perm) => (
-                    <Badge key={perm} variant="soft" color="primary" size="sm">
-                      {perm}
-                    </Badge>
-                  ))}
-                  {role.permissions.length > 12 && (
-                    <Badge variant="soft" color="neutral" size="sm">
-                      +{role.permissions.length - 12} more
-                    </Badge>
-                  )}
-                </div>
-              </CardBody>
-            </Card>
+        <div className="space-y-2.5">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Skeleton key={n} variant="rounded" height={52} />
           ))}
         </div>
-      )}
+      ) : filteredRoles.length === 0 ? (
+        <EmptyState
+          variant="bordered"
+          icon={<ShieldCheck className="h-6 w-6" />}
+          title="No roles found"
+          description={
+            search
+              ? "No roles match your search filter."
+              : "No roles have been configured yet."
+          }
+        />
+      ) : (
+        <Table variant="hoverable" size="sm" containerClassName="rounded-xl border border-eta-border">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Role</TableHead>
+              <TableHead>Module Coverage</TableHead>
+              <TableHead>Permissions</TableHead>
+              <TableHead align="right">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filteredRoles.map((role) => {
+              const groups = groupPermissionsByModule(role.permissions);
+              const visibleGroups = groups.slice(0, 5);
+              const extraGroups = groups.slice(5);
+              const ratio =
+                totalAvailable > 0
+                  ? Math.min(100, Math.round((role.permissions.length / totalAvailable) * 100))
+                  : 0;
 
-      <Dialog open={Boolean(editingRole)} onOpenChange={(o) => !o && setEditingRole(null)}>
-        <DialogContent size="xl">
-          <DialogHeader>
-            <DialogTitle>Edit Permissions — {editingRole?.name}</DialogTitle>
-            <DialogDescription>
-              Select the permissions assigned to this role ({selectedPerms.length} selected).
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <div className="grid gap-2 sm:grid-cols-2 max-h-80 overflow-y-auto rounded-lg border border-eta-border p-3">
-              {allPermissions.map((perm) => (
-                <label key={perm} className="flex items-center gap-2 text-xs cursor-pointer">
-                  <Checkbox
-                    size="sm"
-                    checked={selectedPerms.includes(perm)}
-                    onCheckedChange={(v) => {
-                      if (Boolean(v) !== selectedPerms.includes(perm)) {
-                        togglePerm(perm);
-                      }
-                    }}
-                  />
-                  <span className="font-mono">{perm}</span>
-                </label>
-              ))}
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingRole(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="solid"
-              color="primary"
-              isLoading={syncMutation.isPending}
-              disabled={syncMutation.isPending}
-              onClick={() => syncMutation.mutate()}
-            >
-              Save Permissions
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              return (
+                <TableRow key={role.id}>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-eta-primary-subtle text-eta-primary">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                      </span>
+                      <div>
+                        <div className="font-medium text-eta-heading">{role.name}</div>
+                        <div className="text-[11px] text-eta-muted">Guard: {role.guard_name}</div>
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <TableCell>
+                    {groups.length === 0 ? (
+                      <span className="text-xs text-eta-muted">No permissions assigned</span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {visibleGroups.map((group) => (
+                          <Badge key={group.module} variant="soft" color="neutral" size="sm">
+                            {group.label} · {group.permissions.length}
+                          </Badge>
+                        ))}
+                        {extraGroups.length > 0 && (
+                          <Badge
+                            variant="soft"
+                            color="primary"
+                            size="sm"
+                            title={extraGroups
+                              .map((g) => `${g.label} (${g.permissions.length})`)
+                              .join(", ")}
+                          >
+                            +{extraGroups.length} modules
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+                  </TableCell>
+
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-eta-subtle">
+                        <div
+                          className="h-full rounded-full bg-eta-primary transition-all"
+                          style={{ width: `${ratio}%` }}
+                        />
+                      </div>
+                      <span className="font-mono text-xs text-eta-muted">
+                        {role.permissions.length}
+                        {totalAvailable > 0 ? ` / ${totalAvailable}` : ""}
+                      </span>
+                    </div>
+                  </TableCell>
+
+                  <TableCell align="right" className="whitespace-nowrap">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="outline"
+                      leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+                    >
+                      <Link href={`/roles/${role.id}`}>Manage Permissions</Link>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
     </div>
   );
 }
