@@ -14,18 +14,19 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   EmptyState,
   FormField,
   FormLabel,
   Heading,
   IconButton,
   Input,
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Skeleton,
   Switch,
   Table,
@@ -46,7 +47,7 @@ export default function SuppliersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
 
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<SupplierItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SupplierItem | null>(null);
   const [code, setCode] = useState("");
@@ -74,7 +75,7 @@ export default function SuppliersPage() {
     setEmail("");
     setPaymentTermsDays("30");
     setIsActive(true);
-    setDialogOpen(true);
+    setSheetOpen(true);
   };
 
   const openEdit = (s: SupplierItem) => {
@@ -86,7 +87,7 @@ export default function SuppliersPage() {
     setEmail(s.email ?? "");
     setPaymentTermsDays(String(s.payment_terms_days));
     setIsActive(s.is_active);
-    setDialogOpen(true);
+    setSheetOpen(true);
   };
 
   const saveMutation = useMutation({
@@ -106,7 +107,7 @@ export default function SuppliersPage() {
     },
     onSuccess: () => {
       toast.success(editing ? "Supplier updated." : "Supplier created.");
-      setDialogOpen(false);
+      setSheetOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["suppliers"] });
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : "Save failed."),
@@ -224,76 +225,105 @@ export default function SuppliersPage() {
         </Table>
       )}
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editing ? "Edit Supplier" : "Add Supplier"}</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Code">
-              <Input
-                id="sup-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="SUP-001"
-              />
-            </FormField>
-            <FormField label="Payment Terms (Days)">
-              <Input
-                id="sup-terms"
-                type="number"
-                min="0"
-                value={paymentTermsDays}
-                onChange={(e) => setPaymentTermsDays(e.target.value)}
-              />
-            </FormField>
-            <FormField label="Company Name" className="sm:col-span-2">
-              <Input
-                id="sup-company"
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
-                placeholder="PT Sumber Makmur"
-              />
-            </FormField>
-            <FormField label="Contact Person">
-              <Input
-                id="sup-contact"
-                value={contactPerson}
-                onChange={(e) => setContactPerson(e.target.value)}
-              />
-            </FormField>
-            <FormField label="Phone">
-              <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </FormField>
-            <FormField label="Email">
-              <Input
-                id="sup-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </FormField>
-            <div className="flex items-center justify-between rounded-lg border border-eta-border p-3">
-              <FormLabel>Active</FormLabel>
-              <Switch checked={isActive} onCheckedChange={setIsActive} />
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="solid"
-              color="primary"
-              isLoading={saveMutation.isPending}
-              disabled={!code.trim() || !companyName.trim()}
-              onClick={() => saveMutation.mutate()}
-            >
-              Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent side="right" size="md">
+          <SheetHeader>
+            <SheetTitle>{editing ? "Edit Supplier" : "Add Supplier"}</SheetTitle>
+            <SheetDescription>
+              {editing
+                ? "Update vendor profile, contact details, and payment terms."
+                : "Register a new vendor for purchasing and payable tracking."}
+            </SheetDescription>
+          </SheetHeader>
+
+          <form
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!code.trim() || !companyName.trim() || saveMutation.isPending) return;
+              saveMutation.mutate();
+            }}
+          >
+            <SheetBody className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="Code" isRequired>
+                  <Input
+                    id="sup-code"
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="SUP-001"
+                  />
+                </FormField>
+                <FormField label="Payment Terms (Days)">
+                  <Input
+                    id="sup-terms"
+                    type="number"
+                    min="0"
+                    value={paymentTermsDays}
+                    onChange={(e) => setPaymentTermsDays(e.target.value)}
+                  />
+                </FormField>
+              </div>
+
+              <FormField label="Company Name" isRequired>
+                <Input
+                  id="sup-company"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="PT Sumber Makmur"
+                />
+              </FormField>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="Contact Person">
+                  <Input
+                    id="sup-contact"
+                    value={contactPerson}
+                    onChange={(e) => setContactPerson(e.target.value)}
+                  />
+                </FormField>
+                <FormField label="Phone">
+                  <Input id="sup-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                </FormField>
+              </div>
+
+              <FormField label="Email">
+                <Input
+                  id="sup-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </FormField>
+
+              <div className="flex items-center justify-between rounded-lg border border-eta-border p-3">
+                <div>
+                  <FormLabel htmlFor="sup-active">Active Status</FormLabel>
+                  <p className="text-xs text-eta-muted">
+                    Allow selecting this supplier on new purchase orders.
+                  </p>
+                </div>
+                <Switch id="sup-active" checked={isActive} onCheckedChange={setIsActive} />
+              </div>
+            </SheetBody>
+
+            <SheetFooter>
+              <Button type="button" variant="outline" onClick={() => setSheetOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="solid"
+                color="primary"
+                isLoading={saveMutation.isPending}
+                disabled={!code.trim() || !companyName.trim() || saveMutation.isPending}
+              >
+                {editing ? "Save Changes" : "Create Supplier"}
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <AlertDialogContent intent="danger">
